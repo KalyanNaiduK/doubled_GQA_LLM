@@ -42,3 +42,6 @@ corpus_300mb.txt
 cleaned_text_latin.txt
 cleaned_text.txt
 encoded_text.bin
+model.ipynb
+wiki.txt
+testing_data.bin
