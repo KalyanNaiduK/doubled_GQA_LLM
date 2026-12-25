@@ -1,0 +1,110 @@
+How do you ensure correctness when implementing or optimizing a Transformer attention mechanism?
+
+I establish a reference implementation and create tests for gradient propagation, causal masking, tensor shapes, KV sharing and numerical equivalence. Before introducing vectorization or fused attention kernels, I verify that the optimized implementation produces approximately the same outputs as the reference using identical weights and inputs. This helps prevent silent correctness issues while improving computational efficiency.
+
+Q: Why use torch.allclose() instead of exact equality?
+
+Floating-point operations have rounding errors. Mathematically equivalent operations executed in different orders can produce slightly different numerical results. Therefore, we compare outputs within acceptable absolute and relative error tolerances.
+
+Q: Does GQA reduce attention complexity from quadratic to linear?
+
+No. GQA reduces KV projection parameters and KV-cache memory requirements. Every query head still computes attention across the sequence, so full attention remains quadratic in sequence length.
+
+Interview preparation
+Q: Why consolidate QKV projections in a Transformer?
+
+Instead of executing separate small matrix multiplications for each attention head, we concatenate their weight matrices into larger projections. This reduces execution overhead and improves hardware utilization while preserving parameter count and mathematical behavior.
+
+Q: Do query heads still learn independently after consolidation?
+
+Yes. Each query head corresponds to a separate set of rows in the consolidated weight matrix. These weights remain independently trainable.
+
+Q: Does torch.split() duplicate tensor data?
+
+No. torch.split() returns views of the original tensor, rather than copying its underlying data.
+
+Q: Does this optimization change GQA's attention complexity?
+
+No. Attention still has quadratic complexity with respect to sequence length. We have only optimized the projection stage.
+
+Q: Can you reuse the old model checkpoint?
+
+Yes, but the weights need to be converted. For example, the old individual query weight matrices can be concatenated using torch.cat(old_weights, dim=0) and copied into the new Wq.weight. The optimizer state would also need migration or reinitialization.
+
+
+Interview preparation
+Q: What is vectorized GQA?
+
+Vectorized GQA organizes query, key and value tensors into grouped multidimensional tensors and uses batched matrix multiplication with broadcasting instead of processing individual attention heads through Python loops.
+
+Q: Does vectorization reduce FLOPs?
+
+Not significantly for mathematically equivalent dense attention. It improves how the existing operations are executed and can reduce launch overhead.
+
+Q: Why did you choose broadcasting instead of repeat_interleave()?
+
+Broadcasting allows me to express shared KV usage without explicitly allocating repeated KV tensors. However, the underlying backend may still create temporary copies.
+
+Q: How did you verify that optimization didn't change model behavior?
+
+I copied identical parameters into the reference and optimized implementations, disabled dropout, provided identical inputs and compared their outputs within floating-point tolerances.
+
+
+8. Interview preparation
+Q: Why register a causal mask as a buffer instead of a parameter?
+
+A causal mask is deterministic model state and does not need to be learned. Registering it as a buffer ensures that it follows the model's device without including it among trainable parameters.
+
+Q: Why use a non-persistent buffer?
+
+Because the mask can be reconstructed during initialization, storing it in every checkpoint unnecessarily increases checkpoint size.
+
+Q: Why can all Transformer layers share the same causal mask?
+
+Because the autoregressive visibility rules depend on token positions and sequence length, not on the learned weights or attention heads of a particular layer.
+
+Q: Does sharing the causal mask reduce attention complexity?
+
+No. It reduces redundant storage from \(O(LT^2)\) to \(O(T^2)\), where \(L\) is the number of layers. Dense attention computation remains quadratic in sequence length.
+
+
+Interview preparation
+Q: What is the difference between SDPA and FlashAttention?
+
+SDPA is a PyTorch API for scaled dot-product attention. FlashAttention is an optimized algorithm that SDPA can use on compatible hardware to reduce intermediate memory usage and memory transfers.
+
+Q: Is FlashAttention approximate attention?
+
+No. Standard FlashAttention computes mathematically equivalent dense attention, subject to floating-point rounding differences.
+
+Q: Does FlashAttention reduce quadratic computational complexity?
+
+No. It primarily reduces intermediate memory requirements and expensive memory transfers rather than changing the fundamental dense attention computation.
+
+Q: Can GQA and FlashAttention be used together?
+
+Yes. GQA reduces the number of KV projections and cache entries, while FlashAttention improves how attention computation is executed. They solve different problems.
+
+Q: Why should you explicitly handle dropout when using SDPA?
+
+SDPA applies the probability passed through dropout_p even during evaluation. For conventional attention dropout, we must explicitly pass zero during evaluation.
+
+Q: Why does dropout improve generalization?
+
+It randomly removes some intermediate activations during training, discouraging the network from relying too heavily on particular features or pathways.
+
+Q: What is inverted dropout?
+
+It scales surviving activations by the inverse of the retention probability during training, keeping their expected values consistent without additional scaling during inference.
+
+Q: What is the difference between attention dropout and residual dropout?
+
+Attention dropout regularizes token-to-token attention relationships, while residual dropout regularizes the output contributed by a Transformer sublayer.
+
+Q: What happens if dropout is too high?
+
+The model may lose too much intermediate information during training, causing underfitting or slower convergence.
+
+Q: What is the difference between dropout and AdamW weight decay?
+
+Dropout regularizes intermediate activations, whereas AdamW weight decay directly shrinks trainable weights during optimization.
