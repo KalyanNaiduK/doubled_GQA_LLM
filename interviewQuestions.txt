@@ -108,3 +108,22 @@ The model may lose too much intermediate information during training, causing un
 Q: What is the difference between dropout and AdamW weight decay?
 
 Dropout regularizes intermediate activations, whereas AdamW weight decay directly shrinks trainable weights during optimization.
+
+
+
+
+Q1. Why does KV caching improve throughput but potentially increase memory consumption?
+
+It trades memory for computation. Instead of recalculating previous keys and values, we retain them in memory and reuse them during subsequent decoding steps.
+
+Q2. Why does KV caching become more beneficial as context length increases?
+
+Without caching, attention repeatedly processes the growing sequence. With caching, only the newest token needs to be processed through the transformer, while its attention accesses the existing keys and values.
+
+Q3. Why is cached inference not always faster for very short sequences?
+
+Cache management, tensor concatenation, memory allocations and kernel invocation overhead can outweigh the computational savings.
+
+Q4. What limitation remains in your dynamic KV cache?
+
+We use torch.cat() for each new token, which allocates and copies progressively larger tensors. A preallocated static KV cache can reduce this overhead.
